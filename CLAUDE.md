@@ -286,3 +286,8 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   sans clé ; servis par `onWidgetGetImage`, clé d'image `badge-<nom>`, cache mémoire de 100.
 - Premier passage et enregistrement de plus de 2 h : on relève sans déclencher (`src/tracker.js`). Au plus 10
   évènements de succès par utilisateur et par passage.
+  Les distinctions de ce passage-là sont relevées sans déclencher elles aussi. Clés de succès gardées 25 h après leur
+  dernière vue (une réponse qui en omet une ne la fait pas redéclencher).
+- Une erreur d'un utilisateur (500, délai, réponse illisible) ne bloque pas les suivants ; seuls 401 et 429 arrêtent
+  le passage. Un nom inconnu (404) n'est recherché qu'une fois par heure ; un 429 suspend aussi l'action « Vérifier
+  les utilisateurs ». Les écritures de `/data` sont mises en file (fichier temporaire commun).

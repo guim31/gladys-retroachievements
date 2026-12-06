@@ -40,7 +40,10 @@ export const HEARTBEAT_MS = 6 * 60 * 60 * 1000;
 /** After a 429, RetroAchievements is left alone this long. */
 export const RATE_LIMIT_PAUSE_MS = 15 * 60 * 1000;
 
-const ULID = /^[0-9A-Z]{26}$/;
+const ULID = /^[0-9A-Z]{26}$/i;
+
+/** A user name RetroAchievements does not know is looked up again this often. */
+export const NOT_FOUND_RETRY_MS = 60 * 60 * 1000;
 const MAX_BADGES = 100;
 
 /**
@@ -64,6 +67,7 @@ export function createApp({
 
   let config = normalizeConfig();
   let client = null;
+  let clientKey = null;
   /** The resolved users, in the order of the configuration: `{ input, ulid, name }`. */
   let users = [];
   /** Last data of each user, by ULID: `{ snapshot, unlocks, lastUnlock, awards, awardsAt, awardsDue }`. */
@@ -78,6 +82,11 @@ export function createApp({
   let timer = null;
   let stopped = false;
   let loaded = false;
+  let starting = Promise.resolve();
+  /** Some entries could not be resolved (site down, key refused): try them again. */
+  let retryResolve = false;
+  /** Some entries are unknown names: looked up again at most hourly. */
+  let notFoundSince = 0;
 
   const created = () => new Set((gladys.devices ?? []).map((device) => device.external_id));
 
@@ -113,6 +122,10 @@ export function createApp({
     for (const input of entries) {
       const cacheKey = input.toLowerCase();
       try {
+        if (now() < pausedUntil) {
+          // Rate limited: answer from the cache without asking the site.
+          throw new RaApiError('rate_limit', 'RetroAchievements rate limit pause', 429);
+        }
         const profile = await client.getUserProfile(input);
         store.data.resolved[cacheKey] = profile.ULID;
         results.push({
@@ -122,7 +135,12 @@ export function createApp({
           points: Number(profile.TotalPoints) || 0,
         });
       } catch (err) {
-        const cached = store.data.resolved[cacheKey] ?? (ULID.test(input) ? input : undefined);
+        if (err.kind === 'rate_limit' && now() >= pausedUntil) {
+          // A 429 here (the action, the timer) pauses the refreshes too.
+          pausedUntil = now() + RATE_LIMIT_PAUSE_MS;
+        }
+        const cached =
+          store.data.resolved[cacheKey] ?? (ULID.test(input) ? input.toUpperCase() : undefined);
         if (cached) {
           results.push({ input, ulid: cached, name: input, cached: true, error: err });
         } else {
@@ -158,7 +176,10 @@ export function createApp({
         seen.add(result.ulid);
         users.push({ input: result.input, ulid: result.ulid, name: result.name });
       } else if (result.problem === 'not_found') {
-        logger.warn(`User "${result.input}" ignored: unknown to RetroAchievements`);
+        issues.fail(
+          `unknown:${result.input.toLowerCase()}`,
+          `User "${result.input}" ignored: unknown to RetroAchievements`,
+        );
       } else if (result.problem === 'unresolved') {
         // The cause (key refused, site down) is logged once by handleError.
         logger.debug(`User "${result.input}" not resolved for now (${result.error.message})`);
@@ -169,6 +190,9 @@ export function createApp({
         data.delete(ulid);
       }
     }
+    retryResolve = results.some((result) => result.problem === 'unresolved' || result.cached);
+    const anyNotFound = results.some((result) => result.problem === 'not_found');
+    notFoundSince = anyNotFound ? notFoundSince || now() : 0;
     return results;
   }
 
@@ -221,25 +245,45 @@ export function createApp({
     let changed = false;
 
     let failed = false;
+    let answered = 0;
+    const userFailures = [];
     for (const user of users) {
       let result;
       try {
         result = await refreshUser(user);
       } catch (err) {
         if (err instanceof RaApiError && err.kind === 'not_found') {
+          answered += 1;
           issues.fail(`missing:${user.ulid}`, `User "${user.input}" unknown to RetroAchievements`);
           continue;
         }
-        // The users already read keep their states and events.
-        await handleError(err);
-        failed = true;
-        break;
+        if (err instanceof RaApiError && (err.kind === 'auth' || err.kind === 'rate_limit')) {
+          // Every following call would be refused the same way. The users
+          // already read keep their states and events.
+          await handleError(err);
+          failed = true;
+          break;
+        }
+        // One user failing (a bad answer, a timeout) does not hold the others.
+        userFailures.push({ user, err });
+        continue;
       }
+      answered += 1;
+      issues.ok(`user:${user.ulid}`, `User "${user.input}" refreshed again`);
       issues.ok(`missing:${user.ulid}`, `User "${user.input}" found again`);
       changed ||= result.changed;
       events.push(...result.events);
       if (createdSet.has(userIds(gladys, user.ulid).device)) {
         states.push(...statesOf(user.ulid));
+      }
+    }
+    if (!failed && answered === 0 && userFailures.length > 0) {
+      // Nobody answered: the site is down, not one user.
+      await handleError(userFailures.at(-1).err);
+      failed = true;
+    } else {
+      for (const { user, err } of userFailures) {
+        issues.fail(`user:${user.ulid}`, `User "${user.input}" not refreshed (${err.message})`);
       }
     }
     if (!failed) {
@@ -286,21 +330,36 @@ export function createApp({
     // The awards follow the unlocks; the site may grant them a moment later,
     // so they are read again at the next refresh too.
     const newUnlocks = observed.fresh.length > 0;
-    const awardsDue = entry.awardsDue || newUnlocks || at - entry.awardsAt >= AWARDS_PERIOD_MS;
+    const awardsDue =
+      entry.awardsDue || newUnlocks || observed.baseline || at - entry.awardsAt >= AWARDS_PERIOD_MS;
     let freshAwards = [];
+    let awardsRead = !awardsDue;
     if (awardsDue) {
-      const awards = toAwards(await client.getUserAwards(user.ulid));
-      const result = observeAwards(track, awards.awards, at);
-      track = result.track;
-      freshAwards = result.fresh;
-      entry.awards = {
-        mastered: awards.mastered,
-        completed: awards.completed,
-        beaten: awards.beaten,
-      };
-      entry.awardsAt = at;
+      let awards = null;
+      try {
+        awards = toAwards(await client.getUserAwards(user.ulid));
+      } catch (err) {
+        if (err instanceof RaApiError && (err.kind === 'auth' || err.kind === 'rate_limit')) {
+          throw err;
+        }
+        // The awards come again at the next refresh; the unlocks go on.
+        logger.debug(`Awards of ${snapshot.user} not read (${err.message})`);
+      }
+      if (awards) {
+        // After a long stop the awards are recorded silently, like the unlocks.
+        const result = observeAwards(track, awards.awards, at, { baseline: observed.baseline });
+        track = result.track;
+        freshAwards = result.fresh;
+        entry.awards = {
+          mastered: awards.mastered,
+          completed: awards.completed,
+          beaten: awards.beaten,
+        };
+        entry.awardsAt = at;
+        awardsRead = true;
+      }
     }
-    entry.awardsDue = newUnlocks;
+    entry.awardsDue = newUnlocks || !awardsRead;
     store.data.tracks[user.ulid] = track;
 
     const candidates = [unlocks[0], snapshot.latestUnlock, entry.lastUnlock].filter(Boolean);
@@ -389,9 +448,20 @@ export function createApp({
     timer = setTimeout(async () => {
       timer = null;
       try {
-        // Users not resolved at start (site down) are tried again.
-        if (client && users.length < followedUsers(config).length && now() >= pausedUntil) {
-          await loadUsers();
+        // Users not resolved at start (site down) are tried again; a name the
+        // site does not know (a typo) only once an hour.
+        const notFoundDue = notFoundSince !== 0 && now() - notFoundSince >= NOT_FOUND_RETRY_MS;
+        if (client && (retryResolve || notFoundDue) && now() >= pausedUntil) {
+          if (notFoundDue) {
+            notFoundSince = now();
+          }
+          const results = await loadUsers();
+          const refused = results.find(
+            (result) => result.error?.kind === 'auth' || result.error?.kind === 'rate_limit',
+          );
+          if (refused) {
+            await handleError(refused.error);
+          }
           await publishDevices();
         }
         await cycle();
@@ -406,10 +476,21 @@ export function createApp({
 
   // --- Start / restart ------------------------------------------------------
 
-  /** (Re)start with the current config: resolve, read, publish the devices. */
-  async function start() {
+  /** (Re)start with the current config, one start at a time. */
+  function start() {
+    const next = starting.catch(() => {}).then(() => restart());
+    starting = next;
+    return next;
+  }
+
+  /** Resolve, read, publish the devices. */
+  async function restart() {
     stopped = false;
     clearTimeout(timer);
+    timer = null;
+    // A refresh started with the previous configuration ends first, so the
+    // first refresh below runs with the new one.
+    await inFlight?.catch(() => {});
     if (!loaded) {
       await store.load();
       loaded = true;
@@ -423,9 +504,14 @@ export function createApp({
       gladys.requestWidgetRefresh(WIDGET.ACHIEVEMENTS);
       return;
     }
+    if (!client || clientKey !== config.api_key) {
+      // A new key starts afresh; the same key keeps a running 429 pause.
+      pausedUntil = 0;
+    }
     client = createRaClient({ apiKey: config.api_key, fetch });
+    clientKey = config.api_key;
     status = null;
-    pausedUntil = 0;
+    notFoundSince = 0;
     const results = await loadUsers();
     const failure = results.find((result) => result.error && result.error.kind !== 'not_found');
     if (failure && users.every((user) => results.find((r) => r.ulid === user.ulid)?.cached)) {
@@ -500,7 +586,7 @@ export function createApp({
 
     async checkUsers() {
       logger.info('Action: check the users');
-      if (!isConfigured(config)) {
+      if (!isConfigured(config) || !client) {
         throw new ActionFailure(MESSAGES.notConfigured);
       }
       const results = await resolveEntries();

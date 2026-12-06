@@ -25,6 +25,7 @@ export function createStore({ dir = process.env.DATA_DIR || '/data', logger }) {
   let data = { resolved: {}, tracks: {} };
   let saved = JSON.stringify(data);
   let warned = false;
+  let writing = Promise.resolve();
 
   return {
     async load() {
@@ -46,31 +47,40 @@ export function createStore({ dir = process.env.DATA_DIR || '/data', logger }) {
       return data;
     },
 
-    /** Write the file when something changed since the last write. */
-    async save() {
-      const text = JSON.stringify(data);
-      if (text === saved) {
-        return;
-      }
-      try {
-        await mkdir(dir, { recursive: true });
-        // Write then rename: a crash mid-write never leaves a truncated file.
-        await writeFile(`${file}.tmp`, text);
-        await rename(`${file}.tmp`, file);
-        saved = text;
-        warned = false;
-      } catch (err) {
-        if (!warned) {
-          warned = true;
-          logger.warn(
-            `State file not written, the unlocks seen will be forgotten on restart (${err.message})`,
-          );
-        } else {
-          logger.debug(`State file still not written (${err.message})`);
-        }
-      }
+    /**
+     * Write the file when something changed since the last write. Writes are
+     * queued: two at once (a refresh, an action, the shutdown) would share the
+     * temporary file and one rename would fail.
+     */
+    save() {
+      writing = writing.then(() => write());
+      return writing;
     },
   };
+
+  async function write() {
+    const text = JSON.stringify(data);
+    if (text === saved) {
+      return;
+    }
+    try {
+      await mkdir(dir, { recursive: true });
+      // Write then rename: a crash mid-write never leaves a truncated file.
+      await writeFile(`${file}.tmp`, text);
+      await rename(`${file}.tmp`, file);
+      saved = text;
+      warned = false;
+    } catch (err) {
+      if (!warned) {
+        warned = true;
+        logger.warn(
+          `State file not written, the unlocks seen will be forgotten on restart (${err.message})`,
+        );
+      } else {
+        logger.debug(`State file still not written (${err.message})`);
+      }
+    }
+  }
 }
 
 function isObject(value) {

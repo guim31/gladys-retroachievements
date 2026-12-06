@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as tickAsync } from 'node:timers/promises';
 import { createWorld } from './helpers/world.js';
 import { P1, P2, createFakeRa } from './helpers/fakeRa.js';
-import { AWARDS_PERIOD_MS, RATE_LIMIT_PAUSE_MS } from '../src/app.js';
+import { AWARDS_PERIOD_MS, NOT_FOUND_RETRY_MS, RATE_LIMIT_PAUSE_MS } from '../src/app.js';
 
 test('start: one device per followed user, refreshed by the container', async () => {
   const world = await createWorld();
@@ -367,6 +367,86 @@ test('widget badges are served from the media host and cached', async () => {
     await world.app.handlers.widgetGetImage('badge-325551');
     assert.equal(world.ra.requests.length, calls, 'cached');
     await assert.rejects(world.app.handlers.widgetGetImage('cover'));
+  } finally {
+    await world.cleanup();
+  }
+});
+
+test('one user failing does not hold the others, nor the awards the unlocks', async () => {
+  const world = await createWorld();
+  try {
+    await world.add(P1);
+    await world.add(P2);
+    await world.tick();
+    // PlayerOne's summary breaks; PlayerTwo, read after, still refreshes.
+    world.ra.failWhen = (url) =>
+      url.pathname.includes('API_GetUserSummary') && url.searchParams.get('u') === P1
+        ? { status: 500 }
+        : null;
+    world.ra.unlock(P2, { id: 50, at: world.clock.now });
+    await world.tick();
+    assert.equal(world.gladys.fake.sceneEvents.length, 1);
+    assert.equal(world.gladys.fake.sceneEvents[0].data.user_name, 'PlayerTwo');
+    assert.deepEqual(world.gladys.fake.connectionStatus, { connected: true });
+
+    // The awards answer breaks: the unlock is still announced, the award later.
+    world.ra.failWhen = (url) =>
+      url.pathname.includes('API_GetUserAwards') ? { error: 'ECONNRESET' } : null;
+    world.ra.unlock(P1, { id: 51, at: world.clock.now });
+    world.ra.award(P1, { gameId: 999, title: 'Other Game', at: world.clock.now });
+    await world.tick();
+    const keys = () => world.gladys.fake.sceneEvents.map((event) => event.key);
+    assert.deepEqual(keys(), ['achievement_unlocked', 'achievement_unlocked']);
+    world.ra.failWhen = null;
+    await world.tick();
+    assert.deepEqual(keys().slice(2), ['game_award']);
+  } finally {
+    await world.cleanup();
+  }
+});
+
+test('an unknown name is looked up again hourly, not at every refresh', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const world = await createWorld({ timers: true, config: { users: 'Nobody, PlayerTwo' } });
+  try {
+    const profiles = () => world.ra.calls('API_GetUserProfile').length;
+    const summaries = () => world.ra.calls('API_GetUserSummary').length;
+    // Move the clock and the timer 5 minutes at a time until `done`, letting
+    // each refresh (and its file write) end before the next tick.
+    const runUntil = async (done) => {
+      for (let i = 0; i < 2000 && !done(); i += 1) {
+        if (i % 100 === 0) {
+          world.clock.now += 5 * 60000;
+          t.mock.timers.tick(5 * 60000);
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    const atStart = profiles();
+    const before = summaries();
+    // Three refreshes (two summaries each) inside the hour.
+    await runUntil(() => summaries() >= before + 6);
+    assert.ok(summaries() >= before + 6, 'the timer refreshes');
+    assert.equal(profiles(), atStart, 'no lookup at each refresh');
+    world.clock.now += NOT_FOUND_RETRY_MS;
+    await runUntil(() => profiles() > atStart);
+    assert.ok(profiles() > atStart, 'looked up again after an hour');
+  } finally {
+    t.mock.timers.reset();
+    await world.cleanup();
+  }
+});
+
+test('"Check the users" during a 429 pause asks nothing and says so in red', async () => {
+  const world = await createWorld();
+  try {
+    world.ra.failure = { status: 429 };
+    await world.tick();
+    world.ra.failure = null;
+    const calls = world.ra.requests.length;
+    const ack = await world.gladys.fake.action('check_users');
+    assert.equal(ack.success, false);
+    assert.equal(world.ra.requests.length, calls);
   } finally {
     await world.cleanup();
   }

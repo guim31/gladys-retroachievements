@@ -58,6 +58,8 @@ export function createFakeRa() {
     ]),
     /** null, or a forced answer: { status } or { error } (network failure). */
     failure: null,
+    /** null, or (url) => a forced answer for some requests only, or null. */
+    failWhen: null,
     requests: [],
 
     find(identifier) {
@@ -135,12 +137,13 @@ export function createFakeRa() {
     async fetch(input) {
       const url = new URL(input);
       ra.requests.push(url);
-      if (ra.failure?.error) {
-        throw Object.assign(new TypeError('fetch failed'), { cause: { code: ra.failure.error } });
+      const failure = ra.failure ?? ra.failWhen?.(url);
+      if (failure?.error) {
+        throw Object.assign(new TypeError('fetch failed'), { cause: { code: failure.error } });
       }
-      if (ra.failure?.status) {
+      if (failure?.status) {
         return new Response('<html><body>Too Many Requests</body></html>', {
-          status: ra.failure.status,
+          status: failure.status,
           headers: { 'content-type': 'text/html' },
         });
       }

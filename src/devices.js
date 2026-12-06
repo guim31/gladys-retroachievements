@@ -65,7 +65,7 @@ export function ulidOf(gladys, externalId) {
     return null;
   }
   const ulid = externalId.slice(prefix.length).split(':')[0];
-  return /^[0-9A-Z]{26}$/.test(ulid) ? ulid : null;
+  return /^[0-9A-Z]{26}$/i.test(ulid) ? ulid.toUpperCase() : null;
 }
 
 /**

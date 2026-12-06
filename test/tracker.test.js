@@ -8,6 +8,7 @@ import {
   AWARD_FRESH_MS,
   MAX_UNLOCK_EVENTS,
   STALE_MS,
+  UNLOCK_MEMORY_MS,
   observeAwards,
   observeUnlocks,
 } from '../src/tracker.js';
@@ -19,7 +20,7 @@ const award = (gameId, at = T) => ({ key: `mastered:${gameId}`, kind: 'mastered'
 test('the first look records the situation without events', () => {
   const { track, fresh } = observeUnlocks(undefined, [unlock(2), unlock(1)], T);
   assert.deepEqual(fresh, []);
-  assert.deepEqual(track.unlocks, ['2:h', '1:h']);
+  assert.deepEqual(Object.keys(track.unlocks), ['2:h', '1:h']);
   assert.equal(track.checkedAt, T);
 });
 
@@ -33,9 +34,19 @@ test('a new unlock is fresh once, the older ones never again', () => {
   );
   const third = observeUnlocks(second.track, [unlock(3), unlock(2), unlock(1)], T + 600000);
   assert.deepEqual(third.fresh, []);
-  // An entry leaving the 24-hour window is forgotten and cannot come back.
+  // An entry briefly missing from an answer is still known when it comes back.
   const fourth = observeUnlocks(third.track, [unlock(3)], T + 900000);
-  assert.deepEqual(fourth.track.unlocks, ['3:h']);
+  const fifth = observeUnlocks(fourth.track, [unlock(3), unlock(2), unlock(1)], T + 1200000);
+  assert.deepEqual(fifth.fresh, []);
+});
+
+test('a key not seen for more than the memory is dropped', () => {
+  let track = observeUnlocks(undefined, [unlock(1)], T).track;
+  // Refreshed every 5 minutes with an empty window, past the memory.
+  for (let at = T + 300000; at <= T + UNLOCK_MEMORY_MS + 300000; at += 300000) {
+    track = observeUnlocks(track, [], at).track;
+  }
+  assert.deepEqual(track.unlocks, {});
 });
 
 test('a softcore unlock replayed in hardcore is a new unlock', () => {
@@ -48,7 +59,13 @@ test('after a long stop, the record is rebuilt silently', () => {
   const first = observeUnlocks(undefined, [unlock(1)], T);
   const later = observeUnlocks(first.track, [unlock(2), unlock(1)], T + STALE_MS + 1);
   assert.deepEqual(later.fresh, []);
-  assert.deepEqual(later.track.unlocks, ['2:h', '1:h']);
+  assert.equal(later.baseline, true);
+  assert.deepEqual(Object.keys(later.track.unlocks), ['2:h', '1:h']);
+  // The awards of that refresh are recorded silently too.
+  const awards = observeAwards({ awards: [] }, [award(5, T + STALE_MS)], T + STALE_MS + 1, {
+    baseline: later.baseline,
+  });
+  assert.deepEqual(awards.fresh, []);
 });
 
 test('a burst is capped, the newest kept', () => {
@@ -79,5 +96,5 @@ test('awards: baseline, then only the new and recent ones', () => {
 test('a corrupted record is treated as a first look', () => {
   const { fresh, track } = observeUnlocks({ unlocks: 'x', checkedAt: 'y' }, [unlock(1)], T);
   assert.deepEqual(fresh, []);
-  assert.deepEqual(track.unlocks, ['1:h']);
+  assert.deepEqual(Object.keys(track.unlocks), ['1:h']);
 });
