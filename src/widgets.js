@@ -1,169 +1,167 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// The "RetroAchievements" dashboard widget: one user's latest unlocks with
+// their badges, the key figures, and what they are playing now. Pure
+// builder: the data comes from the last refresh (no API request per
+// dashboard, except the badge images, cached), the content is localized from
+// the language of the dashboard request.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
-//
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// Core budget: 8 components, 2 texts at most, 1 focal, 1 status list. Colors
+// carry the meaning, never the `primary` style (invisible in dark mode). In a
+// card-list grid the date would replace the subtitle: it goes in the detail.
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { gameLabel } from './devices.js';
+import { TEXT, pick } from './i18n.js';
+import { achievementUrl } from './ra/model.js';
 
-const logger = createLogger({ name: 'widgets' });
+export const WIDGET = { ACHIEVEMENTS: 'achievements' };
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+/** Image keys of the badges: `badge-<badge name>`. */
+export const BADGE_KEY = /^badge-(\d{1,10})$/;
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
-
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
-  },
-};
-
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
-}
-
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
-    return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
-    };
-  }
-  return { value, color };
-}
-
-export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
-    },
-
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
-      }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
-    },
-  },
-};
+const MAX_CARDS = 12;
 
 /**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
+ * @param {object} input
+ * @param {boolean} input.configured
+ * @param {object|null} input.user `{ name, snapshot, unlocks, awards }` of the chosen user, null when none yet
+ * @param {boolean} input.down the last refresh failed
+ * @param {{ show_stats?: boolean, show_presence?: boolean }} input.settings
+ * @param {string} input.language
+ * @param {number} input.ttlSeconds
+ * @param {(ms: number) => string} input.formatDate
  */
-export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
+export function buildAchievementsContent({
+  configured,
+  user,
+  down,
+  settings = {},
+  language,
+  ttlSeconds,
+  formatDate,
+}) {
+  const ttl = Math.min(3600, Math.max(10, Math.round(ttlSeconds)));
+  const body = (text) => ({ type: 'text', variant: 'body', text });
+  if (!configured) {
+    return { ttl_seconds: ttl, components: [body(pick(TEXT.notConfigured, language))] };
   }
+  if (!user?.snapshot) {
+    return {
+      ttl_seconds: ttl,
+      components: [body(pick(down ? TEXT.unreachable : TEXT.waiting, language))],
+    };
+  }
+
+  const { snapshot, unlocks, awards } = user;
+  const components = [];
+  if (settings.show_stats !== false) {
+    components.push(
+      {
+        type: 'value',
+        label: pick(TEXT.points, language),
+        value: snapshot.hardcorePoints,
+        icon: 'award',
+      },
+      {
+        type: 'value',
+        label: pick(TEXT.last24h, language),
+        value: unlocks.length,
+        icon: 'unlock',
+        color: unlocks.length > 0 ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+      },
+    );
+    if (awards) {
+      components.push({
+        type: 'value',
+        label: pick(TEXT.mastered, language),
+        value: awards.mastered,
+        icon: 'star',
+        color: WIDGET_COLORS.WARNING,
+      });
+    }
+    if (snapshot.rank !== null) {
+      components.push({
+        type: 'value',
+        label: pick(TEXT.rank, language),
+        value: snapshot.rank > 999999 ? '999999+' : snapshot.rank,
+        icon: 'bar-chart-2',
+      });
+    }
+  }
+
+  if (settings.show_presence !== false) {
+    components.push({
+      type: 'status',
+      items: [
+        {
+          label: truncate(user.name, 40),
+          value: truncate(
+            snapshot.playing ? gameLabel(snapshot.game) : pick(TEXT.notPlaying, language),
+            40,
+          ),
+          icon: snapshot.playing ? 'play' : 'pause',
+          color: snapshot.playing ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+        },
+      ],
+    });
+    if (snapshot.playing && snapshot.richPresence) {
+      components.push({
+        type: 'text',
+        variant: 'caption',
+        text: truncate(snapshot.richPresence, 80),
+      });
+    }
+  }
+
+  const cards = unlocks.length > 0 ? unlocks : snapshot.latestUnlock ? [snapshot.latestUnlock] : [];
+  if (cards.length > 0) {
+    components.push({
+      type: 'card-list',
+      display: 'grid',
+      items: cards.slice(0, MAX_CARDS).map((unlock) => card(unlock, formatDate)),
+    });
+  } else {
+    components.push(body(pick(TEXT.noUnlock, language)));
+  }
+  if (down) {
+    components.push({ type: 'text', variant: 'caption', text: pick(TEXT.unreachable, language) });
+  }
+  return { ttl_seconds: ttl, components: keepTextBudget(components) };
+}
+
+function card(unlock, formatDate) {
+  const details = [unlock.description, unlock.game && `${unlock.game} · ${unlock.console}`]
+    .concat(unlock.at !== null ? [formatDate(unlock.at)] : [])
+    .filter(Boolean)
+    .join('\n');
+  const item = {
+    title: truncate(unlock.title || String(unlock.id), 60),
+    subtitle: truncate(unlock.game, 60),
+    badge: {
+      text: `${unlock.points} pts`,
+      color: unlock.hardcore ? WIDGET_COLORS.WARNING : WIDGET_COLORS.NEUTRAL,
+    },
+    description: truncate(details, 2000),
+    links: [{ url: achievementUrl(unlock.id), label: 'RetroAchievements' }],
+  };
+  if (/^\d{1,10}$/.test(unlock.badge)) {
+    item.image = `badge-${unlock.badge}`;
+  }
+  return item;
+}
+
+// Two texts at most: the "does not answer" note wins over the rich presence.
+function keepTextBudget(components) {
+  const texts = components.filter((component) => component.type === 'text');
+  if (texts.length <= 2) {
+    return components;
+  }
+  const drop = texts.find((component) => component.variant === 'caption');
+  return components.filter((component) => component !== drop);
+}
+
+function truncate(text, max) {
+  const value = String(text ?? '');
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }

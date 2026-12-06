@@ -30,6 +30,22 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- **Secrets**: the RetroAchievements Web API key lives in the Gladys
+  configuration (a `secret` field, never sent back to the browser). The
+  integration sends it only to `https://retroachievements.org/API/`, in the
+  query string as the API requires, and never writes it to the logs or to
+  `/data`: error messages are built without the request URL and scrubbed of
+  the key.
+- **`/data`**: `retroachievements-state.json` holds the user names already
+  resolved to their ULID (the public, stable id of an account) and, per user,
+  the keys of the unlocks and awards already seen. No key, no password.
+- **Network**: outgoing HTTPS to `retroachievements.org` (the API) and
+  `media.retroachievements.org` (the badge images of the widget) only. The
+  integration opens no port and listens to nothing; it is read-only on
+  RetroAchievements.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+and RetroAchievements and its Web API (report those to RetroAchievements).

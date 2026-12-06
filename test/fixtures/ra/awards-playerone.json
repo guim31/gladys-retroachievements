@@ -1,0 +1,45 @@
+{
+  "TotalAwardsCount": 38,
+  "HiddenAwardsCount": 1,
+  "MasteryAwardsCount": 5,
+  "CompletionAwardsCount": 1,
+  "BeatenHardcoreAwardsCount": 24,
+  "BeatenSoftcoreAwardsCount": 7,
+  "EventAwardsCount": 1,
+  "SiteAwardsCount": 0,
+  "VisibleUserAwards": [
+    {
+      "AwardedAt": "2022-08-26T19:34:43+00:00",
+      "AwardType": "Mastery/Completion",
+      "AwardData": 802,
+      "AwardDataExtra": 1,
+      "DisplayOrder": 114,
+      "Title": "WarioWare, Inc.: Mega Microgames!",
+      "ConsoleName": "Game Boy Advance",
+      "Flags": null,
+      "ImageIcon": "/Images/034678.png"
+    },
+    {
+      "AwardedAt": "2023-03-09T08:20:34+00:00",
+      "AwardType": "Game Beaten",
+      "AwardData": 15758,
+      "AwardDataExtra": 1,
+      "DisplayOrder": 0,
+      "Title": "Crazy Kong",
+      "ConsoleName": "Arcade",
+      "Flags": null,
+      "ImageIcon": "/Images/068578.png"
+    },
+    {
+      "AwardedAt": "2024-01-02T10:00:00+00:00",
+      "AwardType": "Event",
+      "AwardData": 12,
+      "AwardDataExtra": 0,
+      "DisplayOrder": 0,
+      "Title": "Some Event",
+      "ConsoleName": "Events",
+      "Flags": null,
+      "ImageIcon": "/Images/000001.png"
+    }
+  ]
+}
