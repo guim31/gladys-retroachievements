@@ -1,0 +1,40 @@
+[
+  {
+    "Date": "2026-11-20 19:40:12",
+    "HardcoreMode": 1,
+    "AchievementID": 293505,
+    "Title": "Prodigy of the Arcade",
+    "Description": "Score 200,000 points",
+    "BadgeName": "325551",
+    "Points": 25,
+    "TrueRatio": 81,
+    "Type": null,
+    "Author": "SomeAuthor",
+    "AuthorULID": "01J0000000000000000000AUTH",
+    "GameTitle": "Crazy Kong",
+    "GameIcon": "/Images/068578.png",
+    "GameID": 15758,
+    "ConsoleName": "Arcade",
+    "BadgeURL": "/Badge/325551.png",
+    "GameURL": "/game/15758"
+  },
+  {
+    "Date": "2026-11-20 19:31:05",
+    "HardcoreMode": 1,
+    "AchievementID": 293526,
+    "Title": "Super Smasher III",
+    "Description": "Get 6 smashes with a single bottom hammer on any barrel board",
+    "BadgeName": "325572",
+    "Points": 10,
+    "TrueRatio": 22,
+    "Type": null,
+    "Author": "SomeAuthor",
+    "AuthorULID": "01J0000000000000000000AUTH",
+    "GameTitle": "Crazy Kong",
+    "GameIcon": "/Images/068578.png",
+    "GameID": 15758,
+    "ConsoleName": "Arcade",
+    "BadgeURL": "/Badge/325572.png",
+    "GameURL": "/game/15758"
+  }
+]

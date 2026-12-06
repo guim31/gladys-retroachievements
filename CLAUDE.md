@@ -32,15 +32,20 @@ pushing.
 
 ```
 index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+src/app.js                        the integration: resolve users, refresh timer, events, handlers
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+src/devices.js                    one device per user (ULID), features and states
+src/tracker.js                    what is new since the last refresh (unlocks, awards), pure
+src/widgets.js                    the "achievements" widget content, pure
+src/i18n.js                       every text in en/fr/de/es, ActionFailure
+src/issues.js                     repeated failures logged once
+src/store.js                      /data/retroachievements-state.json
+src/ra/client.js                  RetroAchievements Web API client (key scrubbed from errors)
+src/ra/model.js                   raw answers -> plain objects (UTC dates, in game, awards)
+scripts/probe.mjs                 read-only probe of the real API (fake key by default)
+gladys-assistant-integration.json manifest: name, config_schema, actions, triggers, widget...
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (same sections)
+test/                             node --test, against the SDK's fake Gladys and test/helpers/fakeRa.js
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +264,25 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## RetroAchievements (cette intégration)
+
+- API Web officielle, `https://retroachievements.org/API/API_*.php`, clé dans `y`, utilisateur (nom ou ULID) dans
+  `u`. Le paramètre `z` (nom du demandeur) des vieilles docs ne sert plus : seule la clé authentifie (garde
+  `api-token` de RAWeb, `config/auth.php`). Clé fausse : **401 JSON** `{"message":"Unauthenticated."}` (vérifié
+  en vrai le 06/12/2026). Utilisateur inconnu : 404 sur le profil et le résumé, **200 `[]`** sur les succès
+  récents ; nom mal formé : 422. Pas de quota publié (« rate limiting is enabled ») : 429 → pause de 15 min.
+- **Identifiant d'appareil = ULID** : les noms d'utilisateur sont modifiables depuis 2025. Le nom saisi est résolu
+  par `API_GetUserProfile` au démarrage, gardé dans `/data` pour survivre à un renommage ou à une panne.
+- **`Status` du résumé vaut toujours `"Offline"`** (codé en dur dans `API_GetUserSummary.php`) : « en jeu » est
+  déduit de `RichPresenceMsgDate` (< 10 min). Dates « YYYY-MM-DD HH:MM:SS » en **UTC** (fuseau de RAWeb), ISO avec
+  décalage pour les distinctions.
+- `API_GetUserSummary` sans `g` ne renvoie ni `LastGame` ni succès récents : on demande `g=1&a=3`.
+  `API_GetUserRecentAchievements` filtre déjà le softcore quand le même succès existe en hardcore.
+- Distinctions : `API_GetUserAwards` (une requête, compteurs **avec** les distinctions masquées) plutôt que
+  `API_GetUserCompletionProgress` (paginée à 500). Une distinction masquée est comptée mais ne déclenche rien
+  (absente de `VisibleUserAwards`).
+- Badges du widget : `https://media.retroachievements.org/Badge/<BadgeName>.png`, PNG 64 × 64 d'environ 1,5 Ko,
+  sans clé ; servis par `onWidgetGetImage`, clé d'image `badge-<nom>`, cache mémoire de 100.
+- Premier passage et enregistrement de plus de 2 h : on relève sans déclencher (`src/tracker.js`). Au plus 10
+  évènements de succès par utilisateur et par passage.

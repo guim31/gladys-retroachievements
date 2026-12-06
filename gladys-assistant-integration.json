@@ -1,177 +1,686 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "RetroAchievements",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Your retro game achievements: points, rank, current game, new unlocks and mastered games.",
+    "fr": "Vos succès de jeux rétro : points, rang, jeu en cours, nouveaux succès et jeux maîtrisés.",
+    "de": "Deine Retro-Spiel-Erfolge: Punkte, Rang, aktuelles Spiel, neue Erfolge und gemeisterte Spiele.",
+    "es": "Sus logros de juegos retro: puntos, rango, juego actual, nuevos logros y juegos dominados."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-retroachievements:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-retroachievements/main/cover.png",
+  "categories": ["leisure", "multimedia"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Your RetroAchievements account",
+        "fr": "Votre compte RetroAchievements",
+        "de": "Dein RetroAchievements-Konto",
+        "es": "Su cuenta de RetroAchievements"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "The Web API key is free: sign in on retroachievements.org, open the settings and copy the key of the \"Keys\" section. Any public profile can be followed.",
+        "fr": "La clé d'API Web est gratuite : connectez-vous sur retroachievements.org, ouvrez les paramètres et copiez la clé de la section « Keys ». Tout profil public peut être suivi.",
+        "de": "Der Web-API-Schlüssel ist kostenlos: melde dich auf retroachievements.org an, öffne die Einstellungen und kopiere den Schlüssel im Abschnitt „Keys“. Jedes öffentliche Profil kann verfolgt werden.",
+        "es": "La clave de API web es gratuita: inicie sesión en retroachievements.org, abra los ajustes y copie la clave de la sección «Keys». Se puede seguir cualquier perfil público."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://retroachievements.org/settings",
+          "label": {
+            "en": "Get the Web API key",
+            "fr": "Obtenir la clé d'API Web",
+            "de": "Web-API-Schlüssel holen",
+            "es": "Obtener la clave de API web"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "Your user name",
+        "fr": "Votre nom d'utilisateur",
+        "de": "Dein Benutzername",
+        "es": "Su nombre de usuario"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "The RetroAchievements account the key belongs to. It is followed too.",
+        "fr": "Le compte RetroAchievements de la clé. Il est suivi lui aussi.",
+        "de": "Das RetroAchievements-Konto des Schlüssels. Es wird auch verfolgt.",
+        "es": "La cuenta de RetroAchievements de la clave. También se sigue."
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "api_key",
+      "type": "secret",
+      "label": {
+        "en": "Web API key",
+        "fr": "Clé d'API Web",
+        "de": "Web-API-Schlüssel",
+        "es": "Clave de API web"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "description": {
+        "en": "32 characters, shown in the \"Keys\" section of your settings.",
+        "fr": "32 caractères, affichée dans la section « Keys » de vos paramètres.",
+        "de": "32 Zeichen, angezeigt im Abschnitt „Keys“ deiner Einstellungen.",
+        "es": "32 caracteres, mostrada en la sección «Keys» de sus ajustes."
+      },
+      "required": true
     },
     {
-      "key": "unit",
+      "key": "users",
+      "type": "string",
+      "label": {
+        "en": "Other users to follow",
+        "fr": "Autres utilisateurs à suivre",
+        "de": "Weitere zu verfolgende Benutzer",
+        "es": "Otros usuarios a seguir"
+      },
+      "description": {
+        "en": "Friends or family, separated by commas: 9 at most, on top of your account.",
+        "fr": "Amis ou famille, séparés par des virgules : 9 au plus, en plus de votre compte.",
+        "de": "Freunde oder Familie, durch Kommas getrennt: höchstens 9, zusätzlich zu deinem Konto.",
+        "es": "Amigos o familia, separados por comas: 9 como máximo, además de su cuenta."
+      },
+      "placeholder": {
+        "en": "e.g. Friend1, Friend2",
+        "fr": "ex. Ami1, Ami2",
+        "de": "z. B. Freund1, Freund2",
+        "es": "p. ej. Amigo1, Amigo2"
+      },
+      "required": false
+    },
+    {
+      "key": "refresh_interval",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Intervalle de rafraîchissement",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
+      "description": {
+        "en": "How often RetroAchievements is asked for news (two requests per user).",
+        "fr": "Fréquence à laquelle RetroAchievements est interrogé (deux requêtes par utilisateur).",
+        "de": "Wie oft RetroAchievements abgefragt wird (zwei Anfragen pro Benutzer).",
+        "es": "Con qué frecuencia se consulta RetroAchievements (dos solicitudes por usuario)."
+      },
       "required": false,
-      "default": "celsius",
+      "default": "5",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "5",
+          "label": {
+            "en": "5 minutes",
+            "fr": "5 minutes",
+            "de": "5 Minuten",
+            "es": "5 minutos"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "en": "10 minutes",
+            "fr": "10 minutes",
+            "de": "10 Minuten",
+            "es": "10 minutos"
+          }
+        },
+        {
+          "value": "15",
+          "label": {
+            "en": "15 minutes",
+            "fr": "15 minutes",
+            "de": "15 Minuten",
+            "es": "15 minutos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "30 minutes",
+            "fr": "30 minutes",
+            "de": "30 Minuten",
+            "es": "30 minutos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the feature names",
+        "fr": "Langue des noms de fonctionnalités",
+        "de": "Sprache der Funktionsnamen",
+        "es": "Idioma de los nombres de funciones"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Also used for the texts sent to scenes.",
+        "fr": "Sert aussi aux textes envoyés aux scènes.",
+        "de": "Gilt auch für die Texte an die Szenen.",
+        "es": "También se usa para los textos enviados a las escenas."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "check_users",
+      "label": {
+        "en": "Check the users",
+        "fr": "Vérifier les utilisateurs",
+        "de": "Benutzer prüfen",
+        "es": "Comprobar los usuarios"
+      },
+      "description": {
+        "en": "Checks the key and finds every user entered on RetroAchievements.",
+        "fr": "Vérifie la clé et cherche chaque utilisateur saisi sur RetroAchievements.",
+        "de": "Prüft den Schlüssel und sucht jeden eingegebenen Benutzer auf RetroAchievements.",
+        "es": "Verifica la clave y busca cada usuario introducido en RetroAchievements."
+      },
+      "timeout_seconds": 60
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "achievement_unlocked",
+      "label": {
+        "en": "Achievement unlocked",
+        "fr": "Succès débloqué",
+        "de": "Erfolg freigeschaltet",
+        "es": "Logro desbloqueado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A followed user unlocks an achievement. Seen at the next refresh.",
+        "fr": "Un utilisateur suivi débloque un succès. Vu au rafraîchissement suivant.",
+        "de": "Ein verfolgter Benutzer schaltet einen Erfolg frei. Beim nächsten Abruf erkannt.",
+        "es": "Un usuario seguido desbloquea un logro. Se detecta en la siguiente actualización."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "user",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "RetroAchievements user",
+            "fr": "Utilisateur RetroAchievements",
+            "de": "RetroAchievements-Benutzer",
+            "es": "Usuario de RetroAchievements"
+          }
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "hardcore",
+              "label": {
+                "en": "Hardcore",
+                "fr": "Hardcore",
+                "de": "Hardcore",
+                "es": "Hardcore"
+              }
+            },
+            {
+              "value": "softcore",
+              "label": {
+                "en": "Softcore",
+                "fr": "Softcore",
+                "de": "Softcore",
+                "es": "Softcore"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "user_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "User name",
+            "fr": "Nom d'utilisateur",
+            "de": "Benutzername",
+            "es": "Nombre de usuario"
+          }
+        },
+        {
+          "key": "achievement",
+          "type": "string",
+          "label": {
+            "en": "Achievement",
+            "fr": "Succès",
+            "de": "Erfolg",
+            "es": "Logro"
+          }
+        },
+        {
+          "key": "description",
+          "type": "string",
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "de": "Beschreibung",
+            "es": "Descripción"
+          }
+        },
+        {
+          "key": "points",
+          "type": "number",
+          "label": {
+            "en": "Points",
+            "fr": "Points",
+            "de": "Punkte",
+            "es": "Puntos"
+          }
+        },
+        {
+          "key": "game",
+          "type": "string",
+          "label": {
+            "en": "Game",
+            "fr": "Jeu",
+            "de": "Spiel",
+            "es": "Juego"
+          }
+        },
+        {
+          "key": "console",
+          "type": "string",
+          "label": {
+            "en": "Console",
+            "fr": "Console",
+            "de": "Konsole",
+            "es": "Consola"
+          }
+        },
+        {
+          "key": "mode",
+          "type": "string",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          }
+        },
+        {
+          "key": "badge_url",
+          "type": "string",
+          "label": {
+            "en": "Badge image address",
+            "fr": "Adresse de l'image du badge",
+            "de": "Adresse des Abzeichenbilds",
+            "es": "Dirección de la imagen de la insignia"
+          }
+        }
+      ]
+    },
+    {
+      "key": "game_award",
+      "label": {
+        "en": "Game mastered or beaten",
+        "fr": "Jeu maîtrisé ou terminé",
+        "de": "Spiel gemeistert oder durchgespielt",
+        "es": "Juego dominado o superado"
+      },
+      "description": {
+        "en": "A followed user masters, completes or beats a game.",
+        "fr": "Un utilisateur suivi maîtrise, complète ou termine un jeu.",
+        "de": "Ein verfolgter Benutzer meistert, schließt ab oder spielt ein Spiel durch.",
+        "es": "Un usuario seguido domina, completa o supera un juego."
+      },
+      "fields": [
+        {
+          "key": "user",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "RetroAchievements user",
+            "fr": "Utilisateur RetroAchievements",
+            "de": "RetroAchievements-Benutzer",
+            "es": "Usuario de RetroAchievements"
+          }
+        },
+        {
+          "key": "kind",
+          "type": "select",
+          "label": {
+            "en": "Award",
+            "fr": "Distinction",
+            "de": "Auszeichnung",
+            "es": "Distinción"
+          },
+          "options": [
+            {
+              "value": "mastered",
+              "label": {
+                "en": "Mastered (hardcore)",
+                "fr": "Maîtrisé (hardcore)",
+                "de": "Gemeistert (Hardcore)",
+                "es": "Dominado (hardcore)"
+              }
+            },
+            {
+              "value": "completed",
+              "label": {
+                "en": "Completed (softcore)",
+                "fr": "Complété (softcore)",
+                "de": "Abgeschlossen (Softcore)",
+                "es": "Completado (softcore)"
+              }
+            },
+            {
+              "value": "beaten_hardcore",
+              "label": {
+                "en": "Beaten (hardcore)",
+                "fr": "Terminé (hardcore)",
+                "de": "Durchgespielt (Hardcore)",
+                "es": "Superado (hardcore)"
+              }
+            },
+            {
+              "value": "beaten_softcore",
+              "label": {
+                "en": "Beaten (softcore)",
+                "fr": "Terminé (softcore)",
+                "de": "Durchgespielt (Softcore)",
+                "es": "Superado (softcore)"
+              }
+            }
+          ]
+        }
+      ],
+      "variables": [
+        {
+          "key": "user_name",
+          "type": "string",
+          "label": {
+            "en": "User name",
+            "fr": "Nom d'utilisateur",
+            "de": "Benutzername",
+            "es": "Nombre de usuario"
+          }
+        },
+        {
+          "key": "kind_label",
+          "type": "string",
+          "label": {
+            "en": "Award",
+            "fr": "Distinction",
+            "de": "Auszeichnung",
+            "es": "Distinción"
+          }
+        },
+        {
+          "key": "game",
+          "type": "string",
+          "label": {
+            "en": "Game",
+            "fr": "Jeu",
+            "de": "Spiel",
+            "es": "Juego"
+          }
+        },
+        {
+          "key": "console",
+          "type": "string",
+          "label": {
+            "en": "Console",
+            "fr": "Console",
+            "de": "Konsole",
+            "es": "Consola"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "get_user_progress",
+      "label": {
+        "en": "Read a RetroAchievements user",
+        "fr": "Lire un utilisateur RetroAchievements",
+        "de": "RetroAchievements-Benutzer lesen",
+        "es": "Leer un usuario de RetroAchievements"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Gives the points, the rank, the current game and the latest achievement to the next steps of the scene.",
+        "fr": "Donne les points, le rang, le jeu en cours et le dernier succès aux étapes suivantes de la scène.",
+        "de": "Gibt Punkte, Rang, aktuelles Spiel und letzten Erfolg an die nächsten Schritte der Szene weiter.",
+        "es": "Pasa los puntos, el rango, el juego actual y el último logro a los pasos siguientes de la escena."
+      },
+      "timeout_seconds": 10,
       "fields": [
         {
-          "key": "device",
+          "key": "user",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "RetroAchievements user",
+            "fr": "Utilisateur RetroAchievements",
+            "de": "RetroAchievements-Benutzer",
+            "es": "Usuario de RetroAchievements"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "user_name",
+          "type": "string",
+          "label": {
+            "en": "User name",
+            "fr": "Nom d'utilisateur",
+            "de": "Benutzername",
+            "es": "Nombre de usuario"
+          }
+        },
+        {
+          "key": "in_game",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "In game",
+            "fr": "En jeu",
+            "de": "Im Spiel",
+            "es": "Jugando"
+          }
+        },
+        {
+          "key": "game",
+          "type": "string",
+          "label": {
+            "en": "Current game",
+            "fr": "Jeu en cours",
+            "de": "Aktuelles Spiel",
+            "es": "Juego actual"
+          }
+        },
+        {
+          "key": "rich_presence",
+          "type": "string",
+          "label": {
+            "en": "Rich presence",
+            "fr": "Activité en jeu",
+            "de": "Spielaktivität",
+            "es": "Actividad en el juego"
+          }
+        },
+        {
+          "key": "points_hardcore",
+          "type": "number",
+          "label": {
+            "en": "Hardcore points",
+            "fr": "Points hardcore",
+            "de": "Hardcore-Punkte",
+            "es": "Puntos hardcore"
+          }
+        },
+        {
+          "key": "points_softcore",
+          "type": "number",
+          "label": {
+            "en": "Softcore points",
+            "fr": "Points softcore",
+            "de": "Softcore-Punkte",
+            "es": "Puntos softcore"
+          }
+        },
+        {
+          "key": "rank",
+          "type": "number",
+          "label": {
+            "en": "Site rank (0: unranked)",
+            "fr": "Rang sur le site (0 : non classé)",
+            "de": "Rang auf der Seite (0: ohne Rang)",
+            "es": "Rango en el sitio (0: sin rango)"
+          }
+        },
+        {
+          "key": "achievements_24h",
+          "type": "number",
+          "label": {
+            "en": "Achievements (24 h)",
+            "fr": "Succès (24 h)",
+            "de": "Erfolge (24 Std.)",
+            "es": "Logros (24 h)"
+          }
+        },
+        {
+          "key": "last_achievement",
+          "type": "string",
+          "label": {
+            "en": "Last achievement",
+            "fr": "Dernier succès",
+            "de": "Letzter Erfolg",
+            "es": "Último logro"
+          }
+        },
+        {
+          "key": "mastered_games",
+          "type": "number",
+          "label": {
+            "en": "Mastered games",
+            "fr": "Jeux maîtrisés",
+            "de": "Gemeisterte Spiele",
+            "es": "Juegos dominados"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "achievements",
+      "label": {
+        "en": "RetroAchievements",
+        "fr": "RetroAchievements",
+        "de": "RetroAchievements",
+        "es": "RetroAchievements"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Latest unlocks with their badges, points, rank and current game.",
+        "fr": "Derniers succès avec leurs badges, points, rang et jeu en cours.",
+        "de": "Letzte Erfolge mit Abzeichen, Punkte, Rang und aktuelles Spiel.",
+        "es": "Últimos logros con sus insignias, puntos, rango y juego actual."
+      },
+      "icon": "award",
+      "settings": [
+        {
+          "key": "user",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "RetroAchievements user",
+            "fr": "Utilisateur RetroAchievements",
+            "de": "RetroAchievements-Benutzer",
+            "es": "Usuario de RetroAchievements"
+          },
+          "description": {
+            "en": "Empty: your account.",
+            "fr": "Vide : votre compte.",
+            "de": "Leer: dein Konto.",
+            "es": "Vacío: su cuenta."
+          }
+        },
+        {
+          "key": "show_stats",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the figures",
+            "fr": "Afficher les chiffres",
+            "de": "Zahlen anzeigen",
+            "es": "Mostrar las cifras"
+          }
+        },
+        {
+          "key": "show_presence",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the current game",
+            "fr": "Afficher le jeu en cours",
+            "de": "Aktuelles Spiel anzeigen",
+            "es": "Mostrar el juego actual"
+          }
+        }
+      ]
     }
   ]
 }

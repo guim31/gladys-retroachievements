@@ -1,8 +1,8 @@
 {
-  "name": "gladys-integration-template-js",
+  "name": "gladys-retroachievements",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "RetroAchievements for Gladys Assistant: points, rank, current game, unlocks and mastered games of followed users.",
   "type": "module",
   "main": "index.js",
   "scripts": {

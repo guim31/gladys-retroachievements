@@ -1,61 +1,98 @@
-# Demo Devices Template
+# RetroAchievements
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+## Overview
 
-## What you get
+This integration follows the **RetroAchievements** accounts you choose (yours, your friends', your children's): hardcore and softcore points, RetroPoints, site rank, the game being played and its rich presence ("Level 3, 2 lives"), the last achievement, the achievements unlocked in the last 24 hours, and the mastered, completed and beaten games. Each user becomes a Gladys device, a dashboard widget shows the latest unlocks with their badges, and scene triggers let Gladys react to a new achievement or a mastered game.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+It reads the **official RetroAchievements Web API** with your free Web API key, read-only: nothing is ever changed on your account. Not affiliated with RetroAchievements.org.
+
+Developed without a RetroAchievements account at hand, against a fake server faithful to the API documentation: feedback welcome.
+
+## Prerequisites
+
+- Gladys Assistant 5.1.0 or later.
+- A free **RetroAchievements account** and its **Web API key**: sign in on [retroachievements.org](https://retroachievements.org), open your settings and copy the key of the "Keys" section.
+- The user names to follow: any RetroAchievements profile can be followed with your key.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+In Gladys, **Integrations**, **RetroAchievements**, **Configuration**:
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+| Field                         | Content                                                                                                                |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Your user name                | The account the key belongs to. It is followed too.                                                                    |
+| Web API key                   | The key of the "Keys" section of your settings. Stored in the Gladys configuration, never written to the logs.         |
+| Other users to follow         | Friends or family, separated by commas, 9 at most on top of your account. Empty: only your account.                    |
+| Refresh interval              | 5, 10, 15 or 30 minutes (5 by default).                                                                                |
+| Language of the feature names | English, French (default), German or Spanish: the names of the features at creation, and the texts sent to the scenes. |
 
-## Actions
+Then open the **Discovery** tab and add the users you want as devices. The **Check the users** button, below the configuration, checks the key and finds every user entered.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+## Devices
 
-## Scenes
+One device per user, named "RetroAchievements" followed by the user name. A user is recognized by the permanent identifier RetroAchievements gives the account (ULID): renaming the account keeps the device. All features are read-only.
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+| Feature                    | Type    | Content                                                                         |
+| -------------------------- | ------- | ------------------------------------------------------------------------------- |
+| Hardcore points            | Counter | Points earned in hardcore mode.                                                 |
+| Softcore points            | Counter | Points earned in softcore mode.                                                 |
+| RetroPoints                | Counter | The weighted points of the site ("white points").                               |
+| Site rank                  | Counter | Rank among all users; not published for an unranked user.                       |
+| In game                    | Binary  | 1 while the rich presence of the game was updated in the last 10 minutes.       |
+| Current game               | Text    | The game and its console, "None" otherwise.                                     |
+| Rich presence              | Text    | What the game says of the player ("Level 3, 2 lives"), "Not playing" otherwise. |
+| Last achievement           | Text    | The latest achievement and its game.                                            |
+| Achievements (24 h)        | Counter | Achievements unlocked in the last 24 hours.                                     |
+| Mastered games             | Counter | Games mastered (every achievement in hardcore).                                 |
+| Completed games (softcore) | Counter | Games completed (every achievement in softcore).                                |
+| Beaten games               | Counter | Games beaten, hardcore and softcore.                                            |
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+The counters and "In game" can be used in the scene conditions of Gladys ("Achievements (24 h)" above 10, "In game" equals 1).
 
-## Dashboard
+## Widget
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+**RetroAchievements**: for one user (setting; empty: your account), four tiles (hardcore points, achievements of the last 24 hours, mastered games, rank), what they are playing now with the rich presence, and a grid of the achievements unlocked in the last 24 hours with their **badges** and points (gold for hardcore). A tap on a badge shows the description, the game, the date and a link to the achievement page. Two settings hide the tiles and the current game. The widget shows the last refresh; only the badge images are fetched on demand, then cached.
+
+## Scene triggers
+
+Each trigger can be narrowed to one user (empty: any user) and passes the user name to the scene actions. The first refresh after a start of the integration only records the situation: it fires nothing. An event is seen at the next refresh (5 minutes by default).
+
+| Trigger                 | When                                                                                                                | Information passed on                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Achievement unlocked    | A followed user unlocks an achievement. Optional filter: hardcore or softcore. At most 10 per user and per refresh. | User name, achievement, description, points, game, console, mode, badge image address |
+| Game mastered or beaten | A followed user masters, completes or beats a game. Optional filter: the kind of award.                             | User name, award, game, console                                                       |
+
+## Scene action
+
+**Read a RetroAchievements user** gives the following steps of the scene the user name, in game (yes/no), the current game, the rich presence, the hardcore and softcore points, the rank (0 when unranked), the achievements of the last 24 hours, the last achievement and the mastered games. It reads the last refresh, without calling RetroAchievements.
+
+## Configuration action
+
+**Check the users** checks the Web API key and answers, for each user entered, its hardcore points or why it was not found.
+
+## Scene examples
+
+- **Achievement fanfare**: trigger "Achievement unlocked" on your account, then flash the living room lights in gold and say "[achievement] unlocked in [game]" on the speaker.
+- **Mastery party**: trigger "Game mastered or beaten" with the award "Mastered (hardcore)", then send yourself a message "[game] mastered!" and play a victory jingle.
+- **Bedtime**: every school day at 21:00, "Read a RetroAchievements user" on your child's account, "Only continue if" in game is true, then send a reminder to the family speaker.
+
+## Refresh and RetroAchievements quotas
+
+The integration refreshes by itself at the chosen interval (it does not depend on the polling of Gladys). For each user and each refresh it makes two requests (summary, unlocks of the last 24 hours); the awards are read at start, after new unlocks and every 6 hours. With the default interval and two users, that is about 1,200 requests a day. RetroAchievements applies a rate limit without publishing its numbers and asks API users to be reasonable: if it answers "too many requests" (HTTP 429), the integration pauses for 15 minutes and says so in the Configuration screen. Choose a longer interval when you follow many users.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **"RetroAchievements refused the Web API key"** in the Configuration screen: copy the key again from the "Keys" section of your settings (32 characters, no space). Resetting the key there invalidates the old one.
+- **A user is missing from the Discovery tab**: check the spelling with "Check the users"; it is the user name of the profile address (retroachievements.org/user/Name).
+- **"In game" stays at 0 while someone plays**: the emulator must have RetroAchievements enabled and the game must have rich presence; offline sessions are only seen once synchronized.
+- **RetroAchievements does not answer**: the integration keeps the last known states and tries again at every interval; the Configuration screen says so.
+- **More details**: set the `LOG_LEVEL=debug` environment variable on the container. The normal logs only hold starts, errors and recoveries.
+
+## Limits
+
+- Read-only: nothing changes on RetroAchievements.
+- "In game" is deduced from the rich presence (updated about every 2 minutes by the emulators): a game without rich presence, or a session made offline, may not show as in game.
+- Unlocks are seen at the next refresh, never instantly; more than 10 at once for one user only fire the 10 newest.
+- An award the user hid on their profile is counted but fires no trigger.
+- 10 users at most (your account and 9 others).
+- Developed without a RetroAchievements account at hand: feedback welcome on the Gladys forum.
